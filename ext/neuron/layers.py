@@ -139,15 +139,15 @@ class SpatialTransformer(Layer):
             trf[i] = K.reshape(trf[i], [-1, *self.inshape[i+1][1:]])
 
         # reorder transforms, non-linear first and affine second
+        # (use locals: under TF2 call() can be traced several times, so layer state must not be mutated here)
         ind_nonlinear_linear = [i[0] for i in sorted(enumerate(self.is_affine), key=lambda x:x[1])]
-        self.is_affine = [self.is_affine[i] for i in ind_nonlinear_linear]
-        self.inshape = [self.inshape[i] for i in ind_nonlinear_linear]
+        is_affine = [self.is_affine[i] for i in ind_nonlinear_linear]
         trf = [trf[i] for i in ind_nonlinear_linear]
 
         # go from affine to deformation field
         if len(trf) == 1:
             trf = trf[0]
-            if self.is_affine[0]:
+            if is_affine[0]:
                 trf = tf.map_fn(lambda x: self._single_aff_to_shift(x, vol.shape[1:-1]), trf, dtype=tf.float32)
         # combine non-linear and affine to obtain a single deformation field
         elif len(trf) == 2:

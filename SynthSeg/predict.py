@@ -154,6 +154,7 @@ def predict(path_images,
     # build network
     _, _, n_dims, n_channels, _, _ = utils.get_volume_info(path_images[0])
     model_input_shape = [None] * n_dims + [n_channels]
+
     net = build_model(path_model=path_model,
                       input_shape=model_input_shape,
                       labels_segmentation=labels_segmentation,
@@ -192,10 +193,10 @@ def predict(path_images,
                                                                          crop=cropping,
                                                                          min_pad=min_pad,
                                                                          path_resample=path_resampled[i])
-
             # prediction
             post_patch = net.predict(image)
-
+            #print(post_patch.shape)
+            #utils.save_volume(np.squeeze(post_patch), aff, h, "/tmp/prob.nii.gz", dtype='float32')
             # postprocessing
             seg, posteriors, volumes = postprocess(post_patch=post_patch,
                                                    shape=shape,
@@ -208,6 +209,7 @@ def predict(path_images,
                                                    im_res=im_res,
                                                    topology_classes=topology_classes)
 
+            #print(seg.shape)
             # write results to disk
             utils.save_volume(seg, aff, h, path_segmentations[i], dtype='int32')
             if path_posteriors[i] is not None:

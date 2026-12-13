@@ -144,7 +144,8 @@ class RandomSpatialDeformation(Layer):
         else:
             self.n_inputs = len(input_shape)
             inputshape = input_shape
-        self.inshape = inputshape[0][1:]
+        #self.inshape = inputshape[0][1:]
+        self.inshape = list(inputshape[0][1:])
         self.n_dims = len(self.inshape) - 1
 
         if self.apply_elastic_trans:
@@ -205,10 +206,8 @@ class RandomSpatialDeformation(Layer):
                 rand_trans = tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob_deform))
                 inputs = [K.switch(rand_trans, nrn_layers.SpatialTransformer(m)([v] + list_trans), v)
                           for (m, v) in zip(self.inter_method, inputs)]
-        if self.n_inputs < 2:
-            return tf.cast(inputs[0], types[0])
-        else:
-            return [tf.cast(v, t) for (t, v) in zip(types, inputs)]
+        outputs = [tf.cast(v, t) for (t, v) in zip(types, inputs)]
+        return outputs if self.n_inputs > 1 else outputs[0]
 
 
 class RandomCrop(Layer):
@@ -264,7 +263,10 @@ class RandomCrop(Layer):
             return [tf.cast(v, t) for (t, v) in zip(types, inputs)]
 
     def _single_slice(self, vol):
-        crop_idx = tf.cast(tf.random.uniform([self.n_dims], 0, np.array(self.crop_max_val), 'float32'), dtype='int32')
+        #crop_idx = tf.cast(tf.random.uniform([self.n_dims], 0, np.array(self.crop_max_val), 'float32'), dtype='int32')
+        rng = self.crop_max_val/4
+        lb = self.crop_max_val/2
+        crop_idx = tf.cast(tf.random.uniform([self.n_dims], np.array(lb-rng), np.array(lb+rng), 'float32'), dtype='int32')
         crop_idx = tf.concat([crop_idx, tf.zeros([1], dtype='int32')], axis=0)
         crop_size = tf.convert_to_tensor(self.crop_shape + [-1], dtype='int32')
         return tf.slice(vol, begin=crop_idx, size=crop_size)
@@ -413,10 +415,8 @@ class RandomFlip(Layer):
         inputs = tf.map_fn(self._single_flip, [inputs, rand_flip], dtype=tf.float32)
         inputs = tf.split(inputs, self.list_n_channels, axis=-1)
 
-        if self.several_inputs:
-            return [tf.cast(v, t) for (t, v) in zip(types, inputs)]
-        else:
-            return tf.cast(inputs[0], types[0])
+        outputs = [tf.cast(v, t) for (t, v) in zip(types, inputs)]
+        return outputs if self.several_inputs else outputs[0]
 
     def _single_swap(self, inputs):
         return K.switch(inputs[1], tf.gather(self.swap_lut, inputs[0]), inputs[0])
@@ -597,6 +597,7 @@ class SampleResolution(Layer):
 
     def call(self, inputs, **kwargs):
 
+        min_res_tens = self.min_res_tens  # local copy: call() may be traced more than once under TF2
         if not self.add_batchsize:
             shape = [self.n_dims]
             dim = tf.random.uniform(shape=(1, 1), minval=0, maxval=self.n_dims, dtype='int32')
@@ -605,7 +606,7 @@ class SampleResolution(Layer):
         else:
             batch = tf.split(tf.shape(inputs), [1, -1])[0]
             tile_shape = tf.concat([batch, tf.convert_to_tensor([1], dtype='int32')], axis=0)
-            self.min_res_tens = tf.tile(tf.expand_dims(self.min_res_tens, 0), tile_shape)
+            min_res_tens = tf.tile(tf.expand_dims(min_res_tens, 0), tile_shape)
 
             shape = tf.concat([batch, tf.convert_to_tensor([self.n_dims], dtype='int32')], axis=0)
             indices = tf.stack([tf.range(0, batch[0]), tf.random.uniform(batch, 0, self.n_dims, dtype='int32')], 1)
@@ -613,21 +614,21 @@ class SampleResolution(Layer):
 
         # return min resolution as tensor if min=max
         if (self.max_res_iso is None) & (self.max_res_aniso is None):
-            new_resolution = self.min_res_tens
+            new_resolution = min_res_tens
 
         # sample isotropic resolution only
         elif (self.max_res_iso is not None) & (self.max_res_aniso is None):
             new_resolution_iso = tf.random.uniform(shape, minval=self.min_res, maxval=self.max_res_iso)
             new_resolution = K.switch(tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob_min)),
-                                      self.min_res_tens,
+                                      min_res_tens,
                                       new_resolution_iso)
 
         # sample anisotropic resolution only
         elif (self.max_res_iso is None) & (self.max_res_aniso is not None):
             new_resolution_aniso = tf.random.uniform(shape, minval=self.min_res, maxval=self.max_res_aniso)
             new_resolution = K.switch(tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob_min)),
-                                      self.min_res_tens,
-                                      tf.where(mask, new_resolution_aniso, self.min_res_tens))
+                                      min_res_tens,
+                                      tf.where(mask, new_resolution_aniso, min_res_tens))
 
         # sample either anisotropic or isotropic resolution
         else:
@@ -635,13 +636,13 @@ class SampleResolution(Layer):
             new_resolution_aniso = tf.random.uniform(shape, minval=self.min_res, maxval=self.max_res_aniso)
             new_resolution = K.switch(tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob_iso)),
                                       new_resolution_iso,
-                                      tf.where(mask, new_resolution_aniso, self.min_res_tens))
+                                      tf.where(mask, new_resolution_aniso, min_res_tens))
             new_resolution = K.switch(tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob_min)),
-                                      self.min_res_tens,
+                                      min_res_tens,
                                       new_resolution)
 
         if self.return_thickness:
-            return [new_resolution, tf.random.uniform(tf.shape(self.min_res_tens), self.min_res_tens, new_resolution)]
+            return [new_resolution, tf.random.uniform(tf.shape(min_res_tens), min_res_tens, new_resolution)]
         else:
             return new_resolution
 
@@ -912,7 +913,8 @@ class MimicAcquisition(Layer):
     def build(self, input_shape):
 
         # set up input shape and acquisition shape
-        self.inshape = input_shape[0][1:]
+        #self.inshape = input_shape[0][1:]
+        self.inshape = list(input_shape[0][1:])
         self.n_channels = input_shape[0][-1]
         self.add_batchsize = False if (input_shape[1][0] is None) else True
         down_tensor_shape = np.int32(np.array(self.inshape[:-1]) * self.volume_res / self.min_subsample_res)
@@ -1056,7 +1058,7 @@ class BiasFieldCorruption(Layer):
 
         # sampling shapes
         self.std_shape = [1] * (self.n_dims + 1)
-        self.small_bias_shape = utils.get_resample_shape(self.inshape[0][1:self.n_dims + 1], self.bias_scale, 1)
+        self.small_bias_shape = utils.get_resample_shape(list(self.inshape[0][1:self.n_dims + 1]), self.bias_scale, 1)
         if not self.same_bias_for_all_channels:
             self.std_shape[-1] = self.n_channels
             self.small_bias_shape[-1] = self.n_channels
@@ -1080,21 +1082,18 @@ class BiasFieldCorruption(Layer):
             bias_field = tf.random.normal(bias_shape, stddev=tf.random.uniform(std_shape, maxval=self.bias_field_std))
 
             # resize bias field and take exponential
-            bias_field = nrn_layers.Resize(size=self.inshape[0][1:self.n_dims + 1], interp_method='linear')(bias_field)
+            bias_field = nrn_layers.Resize(size=list(self.inshape[0][1:self.n_dims + 1]), interp_method='linear')(bias_field)
             bias_field = tf.math.exp(bias_field)
 
             # apply bias field with predefined probability
             if self.prob == 1:
-                return [tf.math.multiply(bias_field, v) for v in inputs]
+                outputs = [tf.math.multiply(bias_field, v) for v in inputs]
             else:
                 rand_trans = tf.squeeze(K.less(tf.random.uniform([1], 0, 1), self.prob))
-                if self.several_inputs:
-                    return [K.switch(rand_trans, tf.math.multiply(bias_field, v), v) for v in inputs]
-                else:
-                    return K.switch(rand_trans, tf.math.multiply(bias_field, inputs[0]), inputs[0])
-
+                outputs = [K.switch(rand_trans, tf.math.multiply(bias_field, v), v) for v in inputs]
         else:
-            return inputs
+            outputs = inputs
+        return outputs if self.several_inputs else outputs[0]
 
 
 class IntensityAugmentation(Layer):

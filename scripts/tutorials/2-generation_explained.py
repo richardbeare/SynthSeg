@@ -1,3 +1,4 @@
+
 """
 
 This script explains how the different parameters controlling the generation of the synthetic data.

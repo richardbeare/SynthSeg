@@ -103,7 +103,7 @@ def load_volume(path_volume, im_only=True, squeeze=True, dtype=None, aff_ref=Non
         aff = np.eye(4)
         header = nib.Nifti1Header()
     if dtype is not None:
-        if 'int' in dtype:
+        if 'int32' in dtype:
             volume = np.round(volume)
         volume = volume.astype(dtype=dtype)
 
@@ -145,7 +145,7 @@ def save_volume(volume, aff, header, path, res=None, dtype=None, n_dims=3):
         elif aff is None:
             aff = np.eye(4)
         if dtype is not None:
-            if 'int' in dtype:
+            if 'int32' in dtype:
                 volume = np.round(volume)
             volume = volume.astype(dtype=dtype)
             nifty = nib.Nifti1Image(volume, aff, header)
@@ -237,7 +237,7 @@ def get_list_labels(label_list=None, labels_dir=None, save_label_list=None, FS_s
             loop_info.update(lab_idx)
             y = load_volume(path, dtype='int32')
             y_unique = np.unique(y)
-            label_list = np.unique(np.concatenate((label_list, y_unique))).astype('int')
+            label_list = np.unique(np.concatenate((label_list, y_unique))).astype('int32')
 
     else:
         raise Exception('either label_list, path_label_list or labels_dir should be provided')
@@ -332,7 +332,7 @@ def reformat_to_list(var, length=None, load_as_numpy=False, dtype=None):
     if var is None:
         return None
     var = load_array_if_path(var, load_as_numpy=load_as_numpy)
-    if isinstance(var, (int, float, np.int, np.int32, np.int64, np.float, np.float32, np.float64)):
+    if isinstance(var, (int, float, np.int32, np.int64, np.float32, np.float64)):
         var = [var]
     elif isinstance(var, tuple):
         var = list(var)
