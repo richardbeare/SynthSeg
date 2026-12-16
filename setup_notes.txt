@@ -1,0 +1,16 @@
+virtual environment setup:
+
+```
+conda create -n synthseg_39 python=3.9 ipython
+conda activate synthseg_39
+cd SynthSeg
+pip install .
+pip install nvidia-cuda-runtime-cu11==11.7.99 nvidia-cublas-cu11==11.10.3.66 nvidia-cufft-cu11==10.9.0.58 nvidia-cusolver-cu11==11.4.0.1 nvidia-cusparse-cu11==11.7.4.91 nvidia-cudnn-cu11==8.6.0.163 nvidia-curand-cu11==10.2.10.91
+```
+
+```
+bash ./train_interruptible_ph_s1.sh /scratch/r4416/Projects/SynthSegDev/SynthSeg.fromMCRI/scripts/tutorials/ph_s1_2026 100
+bash ./train_interruptible_ph_s2.sh /scratch/r4416/Projects/SynthSegDev/SynthSeg.fromMCRI/scripts/tutorials/ph_s2_2026 50
+
+```
+
